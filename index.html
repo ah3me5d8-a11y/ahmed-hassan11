@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>استخراج فورم المحاضرات</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="ayah.css">
+</head>
+<body>
+<div id="lock"><div>
+<div class="bsm">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+<div class="card quote">قال شيخ الإسلام ابن تيمية رحمه الله: «إن الله ينصر الدولة العادلة وإن كانت كافرة، ولا ينصر الدولة الظالمة وإن كانت مؤمنة»</div>
+<div class="card"><h2>🔒 أدخل كلمة السر</h2>
+<input id="pw" type="password" autocomplete="off" placeholder="اكتب أو الصق الجملة">
+<div class="row"><button class="p" id="unlock">دخول</button></div>
+<div class="msg e" id="pwe"></div>
+<div class="msg w">تنبيه: الجملة ظاهرة على الشاشة، فالقفل شكلي ولا يحمي شيئًا.</div></div>
+</div></div>
+
+<main id="app" hidden>
+<div class="bsm">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+<div class="card quote">قال شيخ الإسلام ابن تيمية رحمه الله: «إن الله ينصر الدولة العادلة وإن كانت كافرة، ولا ينصر الدولة الظالمة وإن كانت مؤمنة»</div>
+<div class="ayah" id="ayah"><small>آية اليوم</small><q id="at"></q><small id="am"></small><br><button id="an">آية أخرى</button></div>
+<h1>استخراج فورم المحاضرات</h1>
+
+<details class="card" id="aiSet"><summary><b>إعدادات الذكاء الاصطناعي (للتشغيل خارج Claude)</b></summary>
+<label>مفتاح Anthropic API الخاص بك</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+<label><input id="remKey" type="checkbox" style="width:auto;min-height:0"> تذكّر المفتاح على هذا الجهاز</label>
+<label>أو رابط Worker (اختياري، أأمن)</label><input id="epUrl" placeholder="https://xxx.workers.dev">
+<div class="msg w">المفتاح يُستخدم من متصفحك مباشرة إلى Anthropic ولا يُرسل لأي طرف آخر. لا تفعّل «تذكّر» على جهاز مشترك. الاستخدام مدفوع، فضع حد إنفاق في حسابك.</div></details>
+<div class="card"><h2>الصور</h2>
+<div class="drop" id="drop">اسحب عدة صور هنا أو الصقها (Ctrl+V) أو اضغط للاختيار<input id="bulk" type="file" accept="image/*" multiple hidden></div>
+<div class="slots" id="slots" style="margin-top:10px"></div>
+<div class="row"><button class="p" id="go" disabled>استخراج البيانات</button><button id="stop" hidden>إيقاف</button><button id="clr">مسح البيانات</button></div>
+<div id="warn"></div></div>
+
+<div class="card"><h2>البيانات</h2>
+<div class="g"><div><label>الاسم بالعربي</label><input id="nameAr"></div><div><label>الاسم بالإنجليزي</label><input id="nameEn"></div></div>
+<label>العنوان</label><input id="addr">
+<div class="g"><div><label>الرقم القومي</label><input id="nid" inputmode="numeric"></div><div><label>تاريخ الميلاد</label><input id="birth"></div>
+<div><label>انتهاء البطاقة</label><input id="cardExp"></div><div><label>نمرة المركبة</label><input id="plate"></div>
+<div><label>انتهاء الرخصة</label><input id="licExp"></div><div><label>رقم الرخصة</label><input id="licNo"></div></div>
+<label>الزون (اكتب أي صيغة)</label><input id="zone" list="zl" placeholder="مثال: زون مصر الجديدة"><datalist id="zl"></datalist>
+<label>نوع التعيين</label><div class="seg" id="hire"><button class="on" data-v="new">جديد</button><button data-v="re">إعادة تعيين</button></div>
+</div>
+
+<div class="card"><h2>نص الفورم</h2><textarea id="out"></textarea><div id="notes"></div>
+<div class="row"><button class="p" id="copy">نسخ الفورم</button></div></div>
+
+<div class="card"><h2>فورم المحاضرات (Google Forms)</h2>
+<div class="g"><div><label>تاريخ المحاضرة</label><input id="lDate" type="date"></div><div><label>رقم التليفون</label><input id="lPhone" inputmode="tel"></div>
+<div><label>اسم العين</label><input id="lAin" list="dAin"></div><div><label>عدد الساعات</label><input id="lHrs" list="dHrs"></div>
+<div><label>مدير التشغيل</label><input id="lMgr" list="dMgr"></div><div><label>المشرف</label><input id="lSup" list="dSup"></div>
+<div><label>بونص</label><select id="lBonus"><option>4000</option><option>بدون</option><option>5000</option></select></div><div><label>ملاحظات</label><input id="lNote"></div></div>
+<div class="row"><button class="p" id="lGo">تعبئة وإرسال فورم المحاضرات</button><button id="lCopy">نسخ الرابط</button></div><div id="lMsg"></div>
+<div class="msg w">يفتح الفورم معبّأً فقط. الإرسال بضغطتك أنت داخل Google، ورسالة التأكيد هناك هي الدليل.</div></div>
+
+<div class="card"><h2>فورم التعيينات (Google Forms)</h2>
+<div class="g"><div><label>رقم الموبايل</label><input id="aPhone" inputmode="tel"></div><div><label>مكتب طلبات</label><input id="aOff"></div></div>
+<div class="row"><button class="p" id="aGo">فتح فورم التعيينات معبّأً</button><button id="aCopy">نسخ الرابط</button></div><div id="aMsg"></div>
+<h2 style="margin-top:14px">الصور للرفع اليدوي</h2><div id="dl"></div>
+<div class="row"><button id="dlAll">تنزيل كل الصور</button></div>
+<div class="msg w">خانات رفع الصور لا تُملأ بالرابط، فتنزّلها وترفعها بنفسك.</div></div>
+</main>
+
+<script src="ayah.js"></script>
+<script src="app.js"></script>
+<script src="ocr.js"></script>
+</body>
+</html>

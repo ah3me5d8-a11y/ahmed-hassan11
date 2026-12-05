@@ -1,0 +1,3 @@
+.ayah{text-align:center;background:linear-gradient(135deg,var(--card),var(--bg));border:1px solid var(--bd);border-radius:14px;padding:12px;margin:12px 0}
+.ayah q{display:block;font-size:1.35rem;line-height:2;quotes:none;margin:.2rem 0}
+.ayah small{color:var(--mu)}.ayah button{min-height:36px;font-size:.8rem;margin-top:6px}
