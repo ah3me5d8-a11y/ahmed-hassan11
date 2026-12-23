@@ -21,22 +21,30 @@ const AR=l=>(l.match(/[\u0600-\u06FF]/g)||[]).length;
 const HDR=/جمهور|العربي|بطاق|تحقيق|الشخصي|القوم|مصر العربية/;
 const LBL=/محل الميلاد|الحالة الاجتماعية|الحالة الاجتماعيه|الديانة|المهنة|محل الاصدار|محل الإصدار|تاريخ انتهاء|تاريخ الانتهاء|الرقم القوم|لا تصلح|الجنسية/;
 const ADDRT=new Set("شارع مدينة القاهرة القاهره الجيزة الجيزه عمارة عماره شقة شقه ميدان طريق بلوك حي قرية قريه مركز برج فيلا بجوار امام أمام خلف الاسكندرية الإسكندرية المعادي المعادى الهرم طنطا المنصورة المنصوره اسيوط أسيوط بورسعيد السويس الاسماعيلية الإسماعيلية الفيوم المنيا قنا سوهاج اسوان أسوان الاقصر الأقصر دمياط الدقهلية الشرقية القليوبية المنوفية البحيرة مطروح التجمع زايد اكتوبر أكتوبر العبور الشروق الرحاب مدينتي العاشر حدائق".split(" "));
-const isAddr=t=>/شارع|مدينة/.test(t)||t.split(/\s+/).some(w=>ADDRT.has(w));
-const isName=t=>{const w=t.split(/\s+/).filter(Boolean);return w.length>=2&&w.length<=5&&!/\d/.test(t)&&!isAddr(t);};
+const isAddr=t=>ADDRW.test(t)||t.split(/\s+/).some(w=>ADDRT.has(w));
+const isAddrLine=t=>ADDRW.test(t)||/[-–]\s*[\u0600-\u06FF]{3,}\s*$/.test(t);
+const isName=t=>{const w=t.split(/\s+/).filter(Boolean);return w.length>=1&&w.length<=5&&!/\d/.test(t)&&!isAddr(t);};
 const cleanAr=s=>s.replace(/[^\u0600-\u06FF0-9٠-٩\s،\-\/]/g," ").replace(/\s+/g," ").trim();
-const stripNoise=(s,noDigits)=>s.split(/\s+/).filter(t=>t.length>1&&(!noDigits||!/^[\d\u0660-\u0669\u06F0-\u06F9]+$/.test(t))).join(" ");
+const stripNoise=(s,noDigits)=>s.split(/\s+/).filter(t=>(t.length>1||t==="-"||t==="/")&&(!noDigits||!/^[\d٠-٩۰-۹]+$/.test(t))).join(" ").replace(/\s*([-\/])\s*/g," $1 ").replace(/\s+/g," ").trim();
 function parseFront(lines){const c=[];
  for(const l of lines||[]){const t=cleanAr(l.text||"");if(!t)continue;const a=AR(t),n=t.replace(/\s/g,"").length;
-  if(a<3||a/n<.6||HDR.test(t)||LBL.test(t))continue;c.push({t,c:l.conf||0});}
+  if(a<3||a/n<.55||HDR.test(t)||LBL.test(t))continue;c.push({t,c:l.conf||0});}
  const avg=a=>a.length?Math.round(a.reduce((s,x)=>s+x.c,0)/a.length):0;
  let ni=-1;
- for(let i=0;i<c.length;i++)if(isName(c[i].t)){ni=i;break;}
- const name=ni>=0?stripNoise(c[ni].t,1):"",nameConf=ni>=0?c[ni].c:0;
+ const nd=t=>t.replace(/\d+/g," ").replace(/\s+/g," ").trim();
+ for(let i=0;i<c.length;i++){const t=nd(c[i].t);if(isName(t)&&!isAddrLine(t)){ni=i;break;}}
+ const nm=[],ncs=[];
+ if(ni>=0){nm.push(nd(c[ni].t));ncs.push(c[ni].c);
+  for(let i=ni+1;i<c.length&&nm.length<3;i++){const t=nd(c[i].t);
+   if(isAddrLine(t)||!isName(t)||t.split(/\s+/).length<2||AR(t)<4)break;
+   nm.push(t);ncs.push(c[i].c);}}
+ let name=nm.length?stripNoise(nm.join(" "),1):"";const nameConf=avg(ncs.map(x=>({c:x})));
+ name=name.replace(/^عيدا?\s+لله\b/,"عبدالله").replace(/^عبد\s+لله\b/,"عبدالله");
  let ai=-1;
- for(let i=ni+1;i<c.length&&i<=ni+2;i++)if(isAddr(c[i].t)){ai=i;break;}
- if(ai<0&&ni>=0&&c[ni+1])ai=ni+1;
+ for(let i=0;i<c.length;i++)if(isAddrLine(c[i].t)){ai=i;break;}
+ if(ai<0){const st=ni>=0?ni+nm.length:0;if(c[st]&&AR(c[st].t)>=6&&!isName(c[st].t))ai=st;}
  let addr=ai>=0?stripNoise(c[ai].t,0):"",addrConf=ai>=0?c[ai].c:0;
- if(ai>=0&&c[ai+1]&&AR(c[ai+1].t)>=6&&isAddr(c[ai+1].t)){addr=(addr+" "+c[ai+1].t).trim();addrConf=avg([c[ai],c[ai+1]]);}
+ if(ai>=0&&c[ai+1]&&AR(c[ai+1].t)>=6&&isAddrLine(c[ai+1].t)&&!isName(c[ai+1].t)){addr=(addr+" "+c[ai+1].t).trim();addrConf=avg([c[ai],c[ai+1]]);}
  return{name,nameConf,addr,addrConf,lines:c.length};}
 const realDate=s=>{const m=/^(\d{4})\/(\d{2})\/(\d{2})$/.exec(s);if(!m)return false;const d=new Date(+m[1],+m[2]-1,+m[3]);return d.getFullYear()===+m[1]&&d.getMonth()===+m[2]-1&&d.getDate()===+m[3];};
 const pad2=n=>String(n).padStart(2,"0");
@@ -87,20 +95,24 @@ function cvWarp(c){const src=cv.imread(c),g=new cv.Mat(),bl=new cv.Mat(),e=new c
     cv.warpPerspective(src,o,M,new cv.Size(W,H));out=document.createElement("canvas");cv.imshow(out,o);o.delete();M.delete();}}
  }finally{[src,g,bl,e,cs,h,k].forEach(m=>m.delete());if(best)best.delete();}
  return out;}
-function enhance(c,useCV){if(useCV){const s=cv.imread(c),g=new cv.Mat(),o=new cv.Mat();try{cv.cvtColor(s,g,cv.COLOR_RGBA2GRAY);const cl=new cv.CLAHE(2.5,new cv.Size(8,8));cl.apply(g,o);cl.delete();const k=document.createElement("canvas");cv.imshow(k,o);return k;}finally{s.delete();g.delete();o.delete();}}
- const k=document.createElement("canvas"),sc=c.width<1400?1400/c.width:1;k.width=c.width*sc;k.height=c.height*sc;const x=k.getContext("2d");x.filter="grayscale(1) contrast(1.5)";x.drawImage(c,0,0,k.width,k.height);return k;}
-function binar(c){if(!(window.cv&&cv.Mat))return c;const s=cv.imread(c),g=new cv.Mat(),o=new cv.Mat();try{cv.cvtColor(s,g,cv.COLOR_RGBA2GRAY);cv.adaptiveThreshold(g,o,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C,cv.THRESH_BINARY,31,10);const k=document.createElement("canvas");cv.imshow(k,o);return k;}catch(err){return c;}finally{s.delete();g.delete();o.delete();}}
+function enhance(c){const sc=Math.max(1,Math.min(3,2400/c.width)),k=document.createElement("canvas");k.width=Math.round(c.width*sc);k.height=Math.round(c.height*sc);const x=k.getContext("2d");x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";x.filter="grayscale(1) contrast(1.4)";x.drawImage(c,0,0,k.width,k.height);return k;}
+function binar(c){if(!(window.cv&&cv.Mat))return c;const s=cv.imread(c),g=new cv.Mat(),o=new cv.Mat();try{cv.cvtColor(s,g,cv.COLOR_RGBA2GRAY);cv.threshold(g,o,0,255,cv.THRESH_BINARY+cv.THRESH_OTSU);const k=document.createElement("canvas");cv.imshow(k,o);return k;}catch(err){return c;}finally{s.delete();g.delete();o.delete();}}
+const ADDRW=/مركز|شارع|مدينة|مدينه|قرية|قريه|كفر|عزبة|عزبه|ميدان|طريق|عمارة|عماره|شقة|شقه|بلوك|برج|فيلا|بجوار|امام|أمام|خلف|القاهرة|القاهره|الجيزة|الجيزه|قنا|سوهاج|اسيوط|أسيوط|المنيا|الفيوم|بني سويف|بنى سويف|الاقصر|الأقصر|اسوان|أسوان|دمياط|الدقهلية|الشرقية|القليوبية|المنوفية|البحيرة|بورسعيد|السويس|الاسماعيلية|الإسماعيلية|مطروح|سيناء|البحر الأحمر|الوادي الجديد|بني سويف|ابوتشت|أبوتشت/;
 const DIG="٠١٢٣٤٥٦٧٨٩0123456789";
 const cropBox=(c,y0,y1,x0,x1,f)=>{const w=Math.max(1,Math.round(c.width*(x1-x0)*f)),h=Math.max(1,Math.round(c.height*(y1-y0)*f)),k=document.createElement("canvas");k.width=w;k.height=h;const x=k.getContext("2d");x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";x.drawImage(c,Math.round(c.width*x0),Math.round(c.height*y0),Math.round(c.width*(x1-x0)),Math.round(c.height*(y1-y0)),0,0,w,h);return k;};
 let _w;
 async function getWorker(){if(_w)return _w;
  try{await loadScript(LOCAL_OCR.tesseract);}catch(e){throw new Error("تعذّر تحميل مكتبة القراءة tesseract.js: "+e.message);}
- try{_w=await Tesseract.createWorker(["ara","eng"],1,LOCAL_OCR.langPath?{langPath:LOCAL_OCR.langPath}:{});}
+ try{_w=await Tesseract.createWorker(["ara"],1,LOCAL_OCR.langPath?{langPath:LOCAL_OCR.langPath}:{});}
  catch(e){_w=null;throw new Error("تعذّر تشغيل قارئ Tesseract أو تنزيل ملف اللغة (ara/eng) من jsdelivr: "+((e&&e.message)||e));}
  return _w;}
-async function rec(w,c,psm,wl){await w.setParameters({tessedit_pageseg_mode:psm,tessedit_char_whitelist:wl||""});const{data}=await w.recognize(c);
- const lines=(data.lines&&data.lines.length?data.lines.map(l=>({text:l.text,conf:l.confidence})):data.text.split("\n").filter(Boolean).map(t=>({text:t,conf:data.confidence})));
- const wc=(data.words||[]).map(x=>x.confidence);return{text:data.text,lines,conf:wc.length?Math.round(wc.reduce((a,b)=>a+b,0)/wc.length):Math.round(data.confidence)};}
+const ARD=s=>String(s==null?"":s).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)-1776));
+let _lang="";let _langErr="";
+async function setLang(w,langs){const key=langs.join("+");if(_lang===key||_langErr)return;try{await w.reinitialize(langs,1);_lang=key;}catch(e){_langErr=(e&&e.message)||String(e);}}
+async function rec(w,c,psm,wl,langs){await setLang(w,langs||["ara"]);await w.setParameters({tessedit_pageseg_mode:psm,tessedit_char_whitelist:wl||""});const{data}=await w.recognize(c);
+ const raw=String(data.text||"");
+ const lines=(data.lines&&data.lines.length?data.lines.map(l=>({text:ARD(l.text),raw:l.text,conf:l.confidence})):raw.split("\n").filter(Boolean).map(t=>({text:ARD(t),raw:t,conf:data.confidence})));
+ const wc=(data.words||[]).map(x=>x.confidence);return{raw,text:ARD(raw),lines,conf:wc.length?Math.round(wc.reduce((a,b)=>a+b,0)/wc.length):Math.round(data.confidence)};}
 const UI={};
 function ui(){if(UI.box)return;const box=document.createElement("div");box.className="card";box.innerHTML=`<h2>القراءة المحلية (بدون API)</h2><div id="ocS" class="msg">ارفع صورة البطاقة وتبدأ القراءة تلقائيًا.</div><div id="ocC"></div>
 <label>المحافظة (من الرقم القومي)</label><input id="ocGov"><div class="row"><button id="ocRe">إعادة القراءة</button><button class="p" id="ocSave">تأكيد وحفظ في Supabase</button></div><div id="ocM"></div>
@@ -113,27 +125,31 @@ async function ocrSide(id){if(!IMG[id])return;ui();const side=id==="cf"?"الو�
  const head=`<div class="msg"><b>${side}</b></div>`,say=h=>UI.c.insertAdjacentHTML("beforeend",head+h);const W=[];
  try{const cv_ok=await loadCV();let c=await toCanvas(IMG[id].blob),warped=null;
   if(cv_ok){try{warped=cvWarp(c);}catch(e){}}if(warped)c=warped;else W.push(cv_ok?"لم تُكتشف حدود البطاقة بوضوح، استُخدمت الصورة كاملة.":"تعذّر تحميل OpenCV"+(OC.cvErr?" ("+OC.cvErr+")":"")+"، استُخدم تحسين مبسّط.");
-  let e;try{e=enhance(c,cv_ok);}catch{e=enhance(c,false);}
+  const e=enhance(c);let b=e;try{b=cv_ok?binar(e):e;}catch(err){b=e;}
   UI.s.textContent=side+": جارٍ قراءة النص…";const w=await getWorker();
-  if(id==="cf"){const b=cv_ok?binar(c):e,
-   nidC=cropBox(b,.74,.94,.42,1,2),
-   nid7=await rec(w,nidC,"7",DIG),nid6=await rec(w,nidC,"6",DIG),
-   fullB=await rec(w,b,"6",""),fullC=await rec(w,e,"6","");
-   const n=pickNid(fullB.text,nid6.text,nid7.text),f1=parseFront(fullB.lines),f2=parseFront(fullC.lines),
-    wc=f=>((f.name||"").split(/\s+/).filter(Boolean).length);
-   const f=(wc(f1)>wc(f2)||(wc(f1)===wc(f2)&&(f1.nameConf+f1.addrConf)>=(f2.nameConf+f2.addrConf)))?f1:f2;W.push(...n.W);
+  const rawBox=t=>'<details><summary>النص المقروء كما هو</summary><pre style="white-space:pre-wrap;font-size:12px;direction:rtl;margin:6px 0">'+String(t||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])).slice(0,700)+'</pre></details>';
+  if(id==="cf"){
+   const p6=await rec(w,e,"6",""),p4=await rec(w,e,"4",""),pB=await rec(w,b,"6","");
+   const nidC=cropBox(e,.55,.99,.32,1,1),nidEn=await rec(w,nidC,"6","0123456789",["eng"]);
+   const n=pickNid(p6.text,p4.text,pB.text,nidEn.text);W.push(...n.W);
+   const fs=[p6,p4,pB].map(p=>parseFront(p.lines)),
+    wc=f=>((f.name||"").split(/\s+/).filter(Boolean).length*3)+(f.addr?4:0)+((f.nameConf+f.addrConf)/100);
+   fs.sort((x,y)=>wc(y)-wc(x));const f=fs[0];
    if(n.nid){setIf("nid",n.nid);setIf("birth",nidBirth(n.nid));OC.gov=GOVN[n.nid.slice(7,9)]||"";$("ocGov").value=OC.gov;}
-   const printed=dates(fullB.text+"\n"+fullC.text).find(d=>+d.slice(0,4)<=new Date().getFullYear()-10);if(n.nid&&printed&&printed!==nidBirth(n.nid))W.push("تاريخ مطبوع يختلف عن تاريخ الميلاد داخل الرقم القومي.");
+   else W.push("الرقم القومي مطبوع بأرقام هندية (٣ ٠٣ ٠٣ ١٠ ٢٧ ٠١٥ ٣١) والقارئ المحلي لا يقرأ هذا الخط — اكتبه بأرقام إنجليزية في خانة «الرقم القومي» وسيُستخرج منه تاريخ الميلاد والمحافظة تلقائيًا.");
+   const printed=dates(p6.text+"\n"+p4.text+"\n"+pB.text).find(d=>+d.slice(0,4)<=new Date().getFullYear()-10);if(n.nid&&printed&&printed!==nidBirth(n.nid))W.push("تاريخ مطبوع يختلف عن تاريخ الميلاد داخل الرقم القومي.");
    if(f.nameConf>=LOCAL_OCR.minConf&&f.name)setIf("nameAr",f.name);else W.push("الاسم غير واضح: اكتبه يدويًا أو أعد التصوير.");
    if(f.addrConf>=LOCAL_OCR.minConf&&f.addr)setIf("addr",f.addr);else W.push("العنوان غير واضح: اكتبه يدويًا أو أعد التصوير.");
-   const nc=n.level==="high"?Math.max(nid7.conf,nid6.conf,fullB.conf,fullC.conf,LOCAL_OCR.minConf):n.level==="low"?Math.min(Math.max(nid7.conf,nid6.conf,fullB.conf,fullC.conf),LOCAL_OCR.minConf-1):0;
-   say(pct("الرقم القومي",nc)+pct("الاسم",f.nameConf)+pct("العنوان",f.addrConf));
-   if(n.level==="none"||Math.max(fullB.conf,fullC.conf)<LOCAL_OCR.minConf)W.push("القراءة ضعيفة: أعد تصوير البطاقة (إضاءة جيدة، بدون انعكاس، كاملة وأفقية).");}
-  else{const b=cv_ok?binar(c):e,
-   d7=await rec(w,cropBox(e,.19,.34,.5,1,4),"7",DIG),d6=await rec(w,cropBox(e,.17,.37,.45,1,3),"6",DIG),
-   db=await rec(w,cropBox(b,.17,.37,.45,1,3),"7",DIG),fullC=await rec(w,e,"6","");
-   const x=pickExpiry(d7.text,d6.text,db.text,fullC.text);
-   if(x){setIf("cardExp",x);say(pct("انتهاء البطاقة",Math.max(d7.conf,d6.conf,db.conf,fullC.conf)));}else W.push("لم يُقرأ تاريخ انتهاء البطاقة من الوجه الخلفي.");}
+   const bc=Math.max(p6.conf,p4.conf,pB.conf),
+    nc=n.level==="high"?Math.max(bc,LOCAL_OCR.minConf):n.level==="low"?Math.min(bc,LOCAL_OCR.minConf-1):0;
+   say(pct("الرقم القومي",nc)+pct("الاسم",f.nameConf)+pct("العنوان",f.addrConf)+rawBox(p6.raw));
+   if(n.level==="none"&&bc<LOCAL_OCR.minConf)W.push("القراءة ضعيفة: أعد تصوير البطاقة (إضاءة جيدة، بدون انعكاس، كاملة وأفقية).");}
+  else{
+   const p6=await rec(w,e,"6",""),pB=await rec(w,b,"6",""),p11=await rec(w,e,"11","");
+   const expC=cropBox(e,.10,.55,.25,.85,1),dEn=await rec(w,expC,"6","0123456789",["eng"]);
+   const x=pickExpiry(p6.text,p11.text,pB.text,dEn.text);
+   if(x){setIf("cardExp",x);say(pct("انتهاء البطاقة",Math.max(p6.conf,p11.conf,pB.conf,dEn.conf))+rawBox(p6.raw));}
+   else{W.push("لم يُقرأ تاريخ انتهاء البطاقة من الوجه الخلفي (مطبوع بأرقام هندية) — اكتبه يدويًا.");say(rawBox(p6.raw));}}
   UI.s.textContent=side+": تمت القراءة. راجع البيانات ثم أكّد.";
  }catch(err){OC.err=(err&&err.message)||String(err);UI.s.innerHTML='<div class="msg e">'+side+': فشلت القراءة المحلية — '+OC.err+'</div>';}
  OC.W=[...OC.W.filter(x=>x.id!==id),...W.map(t=>({id,t}))];rebuild(OC.W.map(x=>x.t));}
@@ -155,6 +171,8 @@ async function runLocal(){ui();OC.W=[];OC.err="";$("warn").innerHTML="";if(!drai
   ?'<div class="msg e">فشلت القراءة المحلية: '+OC.err+' — الحقول لم تُملأ، أعد المحاولة أو أعد التصوير.</div>'
   :'<div class="msg o">تمت القراءة المحلية بدون مفتاح API. راجع البيانات قبل الحفظ.</div>';}
 window.runLocal=runLocal;
+/* كتابة الرقم القومي يدويًا (أرقام إنجليزية أو هندية): يُستخرج منها تاريخ الميلاد والمحافظة */
+document.addEventListener("input",ev=>{const el=ev.target;if(!el||el.id!=="nid")return;const v=ARD(el.value).replace(/\D/g,"").slice(0,14);if(v!==el.value)el.value=v;if(v.length===14&&nidOK(v)){OC.gov=GOVN[v.slice(7,9)]||"";const g=$("ocGov");if(g)g.value=OC.gov;setIf("birth",nidBirth(v));}});
 const _set=setImg;setImg=async function(id,f){await _set(id,f);if(id==="cf"||id==="cb")queueOCR(id);};
 let armed=0;
 async function save(){ui();const L=LOCAL_OCR,d=data();
