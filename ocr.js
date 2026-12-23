@@ -78,6 +78,9 @@ const OC=window.OCR_STATE={prev:{},W:[],gov:""};
 /* ===== باركود الوجه الخلفي (PDF417) — انظر barcode.js. كل شيء هنا صامت عند الفشل ===== */
 let bcRun=null,bcKey="",bcOrig=null;
 function bcSay(html){ui();UI.c.insertAdjacentHTML("beforeend",`<div class="msg">${html}</div>`);}
+/* سطر الباركود يبقى ظاهرًا حتى بعد أن يمسح زر الاستخراج صندوق القراءة */
+function bcLine(){if(!OC.bcLine)return;ui();const old=document.getElementById("bcLine");if(old)old.remove();
+ UI.c.insertAdjacentHTML("beforeend",'<div class="msg" id="bcLine">'+OC.bcLine+'</div>');}
 function runBarcode(){
  const key=(IMG.cb&&IMG.cb.url)||"";
  if(!key||typeof BCread!=="function")return Promise.resolve(null);
@@ -108,7 +111,7 @@ function applyBarcode(r){
  if(r.name&&!$("nameAr").value){$("nameAr").value=r.name;OC.W.push({id:"bcname",t:"الاسم مأخوذ من باركود البطاقة، راجعه."});}
  if(r.addr&&!$("addr").value){$("addr").value=r.addr;OC.W.push({id:"bcaddr",t:"العنوان مأخوذ من باركود البطاقة، راجعه."});}
  if(diff)OC.W.push({id:"bcdiff",t:"باركود الوجه الخلفي يخالف قراءة الصور، فأُخذ رقم الباركود."});
- bcSay('<b>🔖 الرقم القومي من باركود الوجه الخلفي</b> (PDF417)'+(diff?' — خالف قراءة الصور فأُخذ رقم الباركود':'')+'، وتاريخ الميلاد والمحافظة مأخوذان منه.');
+ OC.bcLine='<b>🔖 الرقم القومي من باركود الوجه الخلفي</b> (PDF417)'+(diff?' — خالف قراءة الصور فأُخذ رقم الباركود':'')+'، وتاريخ الميلاد والمحافظة مأخوذان منه.';bcLine();
  rebuild(OC.W.map(x=>x.t));
 }
 const badScripts=new Set();   // مكتبة فشل تحميلها مرة: لا نعيد انتظارها 45 ثانية في كل محاولة
@@ -179,8 +182,8 @@ async function ocrSide(id){if(!IMG[id])return;ui();const side=id==="cf"?"الو�
    if(f.nameConf>=LOCAL_OCR.minConf&&f.name)setIf("nameAr",f.name);else W.push("الاسم غير واضح: اكتبه يدويًا أو أعد التصوير.");
    if(f.addrConf>=LOCAL_OCR.minConf&&f.addr)setIf("addr",f.addr);else W.push("العنوان غير واضح: اكتبه يدويًا أو أعد التصوير.");
    const bc=Math.max(p6.conf,p4.conf,pB.conf),
-    nc=n.level==="high"?Math.max(bc,LOCAL_OCR.minConf):n.level==="low"?Math.min(bc,LOCAL_OCR.minConf-1):0;
-   say(pct("الرقم القومي",nc)+pct("الاسم",f.nameConf)+pct("العنوان",f.addrConf)+rawBox(p6.raw));
+    nc=OC.bcNid?100:n.level==="high"?Math.max(bc,LOCAL_OCR.minConf):n.level==="low"?Math.min(bc,LOCAL_OCR.minConf-1):0;
+   say(pct(OC.bcNid?"الرقم القومي (من الباركود)":"الرقم القومي",nc)+pct("الاسم",f.nameConf)+pct("العنوان",f.addrConf)+rawBox(p6.raw));
    if(n.level==="none"&&bc<LOCAL_OCR.minConf)W.push("القراءة ضعيفة: أعد تصوير البطاقة (إضاءة جيدة، بدون انعكاس، كاملة وأفقية).");}
   else{
    const p6=await rec(w,e,"6",""),pB=await rec(w,b,"6",""),p11=await rec(w,e,"11","");
@@ -206,6 +209,7 @@ async function runLocal(){ui();OC.W=OC.W.filter(x=>String(x.id||"").indexOf("bc"
   else for(const id of ids){await queueOCR(id);if(OC.err)break;}}
  finally{go.textContent="استخراج البيانات";go.disabled=!(IMG.cf&&IMG.cb);}
  try{await bcp;}catch(e){}
+ bcLine();
  (OC.err?UI.box:$("nameAr").closest(".card")).scrollIntoView({behavior:"smooth",block:"start"});
  $("warn").innerHTML=OC.err
   ?'<div class="msg e">فشلت القراءة المحلية: '+OC.err+' — الحقول لم تُملأ، أعد المحاولة أو أعد التصوير.</div>'
