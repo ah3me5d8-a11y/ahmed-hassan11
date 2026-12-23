@@ -66,9 +66,13 @@ function pickExpiry(){const src=[...arguments].map(t=>dates(t,true).filter(d=>+d
  src.forEach(a=>[...new Set(a)].forEach(d=>v[d]=(v[d]||0)+1));const k=Object.keys(v);if(!k.length)return"";
  k.sort((a,b)=>v[b]-v[a]||b.localeCompare(a));return k[0];}
 const OC=window.OCR_STATE={prev:{},W:[],gov:""};
-const loadScript=src=>new Promise((r,j)=>{if([...document.scripts].some(s=>s.src===src))return r();const s=document.createElement("script");s.src=src;s.onload=r;s.onerror=()=>j(new Error("تعذّر تحميل "+src));document.head.appendChild(s);});
+const badScripts=new Set();   // مكتبة فشل تحميلها مرة: لا نعيد انتظارها 45 ثانية في كل محاولة
+const loadScript=src=>new Promise((r,j)=>{
+ if(badScripts.has(src))return j(new Error("تعذّر تحميل "+src+" — تأكد من الإنترنت أو أن jsdelivr غير محجوب"));
+ if([...document.scripts].some(s=>s.src===src))return r();const s=document.createElement("script");s.src=src;s.onload=r;
+ s.onerror=()=>{badScripts.add(src);j(new Error("تعذّر تحميل "+src+" — تأكد من الإنترنت أو أن jsdelivr غير محجوب"));};document.head.appendChild(s);});
 async function loadCV(){try{await loadScript(LOCAL_OCR.opencv);if(window.cv&&typeof cv.then==="function")cv.then(m=>{window.cv=m;});
- await new Promise(r=>{const t=setInterval(()=>{if(window.cv&&cv.Mat){clearInterval(t);r();}},100);setTimeout(()=>{clearInterval(t);r();},45000);});}catch(e){}
+ await new Promise(r=>{const t=setInterval(()=>{if(window.cv&&cv.Mat){clearInterval(t);r();}},100);setTimeout(()=>{clearInterval(t);r();},45000);});}catch(e){OC.cvErr=(e&&e.message)||String(e);}
  return !!(window.cv&&cv.Mat);}
 async function toCanvas(b){const im=await createImageBitmap(b),c=document.createElement("canvas");c.width=im.width;c.height=im.height;c.getContext("2d").drawImage(im,0,0);return c;}
 function cvWarp(c){const src=cv.imread(c),g=new cv.Mat(),bl=new cv.Mat(),e=new cv.Mat(),cs=new cv.MatVector(),h=new cv.Mat(),k=cv.Mat.ones(3,3,cv.CV_8U);let out=null,best=null,ba=0;
@@ -88,7 +92,12 @@ function enhance(c,useCV){if(useCV){const s=cv.imread(c),g=new cv.Mat(),o=new cv
 function binar(c){if(!(window.cv&&cv.Mat))return c;const s=cv.imread(c),g=new cv.Mat(),o=new cv.Mat();try{cv.cvtColor(s,g,cv.COLOR_RGBA2GRAY);cv.adaptiveThreshold(g,o,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C,cv.THRESH_BINARY,31,10);const k=document.createElement("canvas");cv.imshow(k,o);return k;}catch(err){return c;}finally{s.delete();g.delete();o.delete();}}
 const DIG="٠١٢٣٤٥٦٧٨٩0123456789";
 const cropBox=(c,y0,y1,x0,x1,f)=>{const w=Math.max(1,Math.round(c.width*(x1-x0)*f)),h=Math.max(1,Math.round(c.height*(y1-y0)*f)),k=document.createElement("canvas");k.width=w;k.height=h;const x=k.getContext("2d");x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";x.drawImage(c,Math.round(c.width*x0),Math.round(c.height*y0),Math.round(c.width*(x1-x0)),Math.round(c.height*(y1-y0)),0,0,w,h);return k;};
-let _w;async function getWorker(){if(_w)return _w;await loadScript(LOCAL_OCR.tesseract);_w=await Tesseract.createWorker(["ara","eng"],1,LOCAL_OCR.langPath?{langPath:LOCAL_OCR.langPath}:{});return _w;}
+let _w;
+async function getWorker(){if(_w)return _w;
+ try{await loadScript(LOCAL_OCR.tesseract);}catch(e){throw new Error("تعذّر تحميل مكتبة القراءة tesseract.js: "+e.message);}
+ try{_w=await Tesseract.createWorker(["ara","eng"],1,LOCAL_OCR.langPath?{langPath:LOCAL_OCR.langPath}:{});}
+ catch(e){_w=null;throw new Error("تعذّر تشغيل قارئ Tesseract أو تنزيل ملف اللغة (ara/eng) من jsdelivr: "+((e&&e.message)||e));}
+ return _w;}
 async function rec(w,c,psm,wl){await w.setParameters({tessedit_pageseg_mode:psm,tessedit_char_whitelist:wl||""});const{data}=await w.recognize(c);
  const lines=(data.lines&&data.lines.length?data.lines.map(l=>({text:l.text,conf:l.confidence})):data.text.split("\n").filter(Boolean).map(t=>({text:t,conf:data.confidence})));
  const wc=(data.words||[]).map(x=>x.confidence);return{text:data.text,lines,conf:wc.length?Math.round(wc.reduce((a,b)=>a+b,0)/wc.length):Math.round(data.confidence)};}
@@ -97,14 +106,15 @@ function ui(){if(UI.box)return;const box=document.createElement("div");box.class
 <label>المحافظة (من الرقم القومي)</label><input id="ocGov"><div class="row"><button id="ocRe">إعادة القراءة</button><button class="p" id="ocSave">تأكيد وحفظ في Supabase</button></div><div id="ocM"></div>
 <div class="msg w">الصور تُعالَج داخل متصفحك فقط ولا تُرفع ولا تُحفظ. لا يُحفظ شيء إلا بعد تأكيدك.</div>`;
  $("nameAr").closest(".card").insertAdjacentElement("afterend",box);UI.box=box;UI.s=$("ocS");UI.c=$("ocC");UI.m=$("ocM");
- $("ocRe").onclick=()=>{["cf","cb"].forEach(i=>IMG[i]&&queueOCR(i));};$("ocSave").onclick=save;}
+ $("ocRe").onclick=()=>{OC.err="";UI.c.innerHTML="";["cf","cb"].forEach(i=>IMG[i]&&queueOCR(i));};$("ocSave").onclick=save;}
 const setIf=(id,v)=>{const e=$(id);if(v&&(!e.value||e.value===OC.prev[id])){e.value=v;OC.prev[id]=v;}};
-const pct=(l,c)=>`<div class="msg ${c>=LOCAL_OCR.minConf?"o":"w"}">${l}: ${c}% ${c>=LOCAL_OCR.minConf?"✓":"⚠ راجع"}</div>`;
-async function ocrSide(id){if(!IMG[id])return;ui();UI.s.textContent="جارٍ تحليل الصورة…";UI.c.innerHTML="";const W=[];
+const pct=(l,c)=>`<div class="msg ${c>=LOCAL_OCR.minConf?"o":"w"}">${l}: ${Math.round(c)}% ${c>=LOCAL_OCR.minConf?"✓":"⚠ راجع"}</div>`;
+async function ocrSide(id){if(!IMG[id])return;ui();const side=id==="cf"?"الوجه الأمامي":"الوجه الخلفي";UI.s.textContent=side+": جارٍ تحليل الصورة…";
+ const head=`<div class="msg"><b>${side}</b></div>`,say=h=>UI.c.insertAdjacentHTML("beforeend",head+h);const W=[];
  try{const cv_ok=await loadCV();let c=await toCanvas(IMG[id].blob),warped=null;
-  if(cv_ok){try{warped=cvWarp(c);}catch(e){}}if(warped)c=warped;else W.push(cv_ok?"لم تُكتشف حدود البطاقة بوضوح، استُخدمت الصورة كاملة.":"تعذّر تحميل OpenCV، استُخدم تحسين مبسّط.");
+  if(cv_ok){try{warped=cvWarp(c);}catch(e){}}if(warped)c=warped;else W.push(cv_ok?"لم تُكتشف حدود البطاقة بوضوح، استُخدمت الصورة كاملة.":"تعذّر تحميل OpenCV"+(OC.cvErr?" ("+OC.cvErr+")":"")+"، استُخدم تحسين مبسّط.");
   let e;try{e=enhance(c,cv_ok);}catch{e=enhance(c,false);}
-  UI.s.textContent="جارٍ قراءة النص…";const w=await getWorker();
+  UI.s.textContent=side+": جارٍ قراءة النص…";const w=await getWorker();
   if(id==="cf"){const b=cv_ok?binar(c):e,
    nidC=cropBox(b,.74,.94,.42,1,2),
    nid7=await rec(w,nidC,"7",DIG),nid6=await rec(w,nidC,"6",DIG),
@@ -117,18 +127,34 @@ async function ocrSide(id){if(!IMG[id])return;ui();UI.s.textContent="جارٍ ت
    if(f.nameConf>=LOCAL_OCR.minConf&&f.name)setIf("nameAr",f.name);else W.push("الاسم غير واضح: اكتبه يدويًا أو أعد التصوير.");
    if(f.addrConf>=LOCAL_OCR.minConf&&f.addr)setIf("addr",f.addr);else W.push("العنوان غير واضح: اكتبه يدويًا أو أعد التصوير.");
    const nc=n.level==="high"?Math.max(nid7.conf,nid6.conf,fullB.conf,fullC.conf,LOCAL_OCR.minConf):n.level==="low"?Math.min(Math.max(nid7.conf,nid6.conf,fullB.conf,fullC.conf),LOCAL_OCR.minConf-1):0;
-   UI.c.innerHTML=pct("الرقم القومي",nc)+pct("الاسم",f.nameConf)+pct("العنوان",f.addrConf);
+   say(pct("الرقم القومي",nc)+pct("الاسم",f.nameConf)+pct("العنوان",f.addrConf));
    if(n.level==="none"||Math.max(fullB.conf,fullC.conf)<LOCAL_OCR.minConf)W.push("القراءة ضعيفة: أعد تصوير البطاقة (إضاءة جيدة، بدون انعكاس، كاملة وأفقية).");}
   else{const b=cv_ok?binar(c):e,
    d7=await rec(w,cropBox(e,.19,.34,.5,1,4),"7",DIG),d6=await rec(w,cropBox(e,.17,.37,.45,1,3),"6",DIG),
    db=await rec(w,cropBox(b,.17,.37,.45,1,3),"7",DIG),fullC=await rec(w,e,"6","");
    const x=pickExpiry(d7.text,d6.text,db.text,fullC.text);
-   if(x){setIf("cardExp",x);UI.c.innerHTML=pct("انتهاء البطاقة",Math.max(d7.conf,d6.conf,db.conf,fullC.conf));}else W.push("لم يُقرأ تاريخ انتهاء البطاقة من الوجه الخلفي.");}
-  UI.s.textContent="تمت القراءة. راجع البيانات ثم أكّد.";
- }catch(err){UI.s.textContent="فشلت القراءة المحلية: "+(err.message||err);}
+   if(x){setIf("cardExp",x);say(pct("انتهاء البطاقة",Math.max(d7.conf,d6.conf,db.conf,fullC.conf)));}else W.push("لم يُقرأ تاريخ انتهاء البطاقة من الوجه الخلفي.");}
+  UI.s.textContent=side+": تمت القراءة. راجع البيانات ثم أكّد.";
+ }catch(err){OC.err=(err&&err.message)||String(err);UI.s.innerHTML='<div class="msg e">'+side+': فشلت القراءة المحلية — '+OC.err+'</div>';}
  OC.W=[...OC.W.filter(x=>x.id!==id),...W.map(t=>({id,t}))];rebuild(OC.W.map(x=>x.t));}
-let busy=0;const pend=new Set();
-function queueOCR(id){if(window.claude)return;pend.add(id);if(!busy)(async()=>{busy=1;try{while(pend.size){const i=[...pend][0];pend.delete(i);await ocrSide(i);}}finally{busy=0;}})();}
+let drain=null;const pend=new Set();
+function queueOCR(id){if(window.claude)return drain||Promise.resolve();pend.add(id);
+ if(!drain)drain=(async()=>{try{while(pend.size){const i=[...pend][0];pend.delete(i);await ocrSide(i);}}finally{drain=null;}})();
+ return drain;}
+/* زر «استخراج البيانات» بدون مفتاح API: قراءة محلية كاملة بالوجهين، ثم تمرير الشاشة إلى النتيجة */
+async function runLocal(){ui();OC.W=[];OC.err="";$("warn").innerHTML="";if(!drain)UI.c.innerHTML="";
+ const ids=["cf","cb"].filter(i=>IMG[i]);
+ if(!ids.length){$("warn").innerHTML='<div class="msg e">ارفع صورة وجه البطاقة وظهرها أولًا.</div>';return;}
+ const go=$("go");go.disabled=true;go.textContent="جارٍ القراءة…";
+ UI.s.textContent="جارٍ القراءة المحلية بدون API… أول مرة قد تأخذ نصف دقيقة لتحميل المكتبات.";
+ try{if(drain)await drain;              // قراءة بدأت تلقائيًا بعد رفع الصور: انتظر نتيجتها بدل تكرارها
+  else for(const id of ids){await queueOCR(id);if(OC.err)break;}}
+ finally{go.textContent="استخراج البيانات";go.disabled=!(IMG.cf&&IMG.cb);}
+ (OC.err?UI.box:$("nameAr").closest(".card")).scrollIntoView({behavior:"smooth",block:"start"});
+ $("warn").innerHTML=OC.err
+  ?'<div class="msg e">فشلت القراءة المحلية: '+OC.err+' — الحقول لم تُملأ، أعد المحاولة أو أعد التصوير.</div>'
+  :'<div class="msg o">تمت القراءة المحلية بدون مفتاح API. راجع البيانات قبل الحفظ.</div>';}
+window.runLocal=runLocal;
 const _set=setImg;setImg=async function(id,f){await _set(id,f);if(id==="cf"||id==="cb")queueOCR(id);};
 let armed=0;
 async function save(){ui();const L=LOCAL_OCR,d=data();

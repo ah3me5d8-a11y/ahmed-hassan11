@@ -93,7 +93,8 @@ const pj=t=>JSON.parse(String(t).replace(/```json|```/g,"").trim());
 const P1=`هذه صور بطاقة هوية مصرية (وجه أمامي ثم خلفي) وقد تتبعها رخصة مركبة. أرجع JSON فقط بلا أي نص آخر بالمفاتيح: nameAr (الاسم كما هو مطبوع), nameEn (بالتهجئة المصرية المعتادة), address (سطر واحد), nid, printedBirth, cardExp (من الوجه الخلفي), plate, licenseNo, licExp, unreadable (true/false). حوّل الأرقام الهندية إلى 0-9. التواريخ يوم/شهر/سنة. لا تخمّن: ضع null بدل أي حرف غير واضح.`;
 const P2=`هذه صورة الوجه الأمامي لبطاقة هوية مصرية. اقرأ الرقم القومي (14 رقمًا) رقمًا رقمًا بعناية. أرجع JSON فقط: {"nid":"..."} أو {"nid":null} إن لم يكن واضحًا. لا تخمّن.`;
 $("go").onclick=async()=>{const W=[],ws=m=>W.push(m);$("warn").innerHTML="";const ai=await getSampler();
- if(!ai){$("warn").innerHTML='<div class="msg e">الاستخراج خارج Claude: ضع مفتاح API في «إعدادات الذكاء الاصطناعي» أعلى الصفحة، أو اضبط رابط Worker/AI_ENDPOINT.</div>';return;}
+ if(!ai){if(typeof runLocal==="function")return runLocal();  // لا مفتاح ولا Worker: القراءة المحلية المجانية
+  $("warn").innerHTML='<div class="msg e">تعذّر تحميل القراءة المحلية (ocr.js)، فلا يعمل الزر بدون مفتاح. أعد تحميل الصفحة، أو ضع مفتاح API في «إعدادات الذكاء الاصطناعي» أعلى الصفحة.</div>';return;}
  abort=new AbortController();$("go").disabled=true;$("stop").hidden=false;$("go").textContent="جارٍ القراءة…";
  try{const a=["cf","cb","lf","lb"].filter(k=>IMG[k]).map(k=>IMG[k].blob);
   const[r1,r2]=await Promise.all([ai(P1,a,abort.signal),ai(P2,[IMG.cf.blob],abort.signal)]);const A=pj(r1),B=pj(r2);
