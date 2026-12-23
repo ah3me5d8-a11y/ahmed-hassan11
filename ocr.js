@@ -228,5 +228,5 @@ async function save(){ui();const L=LOCAL_OCR,d=data();
   const row={name_ar:d.nameAr,name_en:d.nameEn||null,address:d.addr||null,national_id:d.nid,birth_date:dt(d.birth),governorate:$("ocGov").value||null,card_expiry:dt(d.cardExp),has_license:d.moto,plate_no:d.plate||null,license_no:$("licNo").value||null,license_expiry:dt(d.licExp),zone:d.zone||null,hire_type:d.hire};
   const{error}=await sb.from(L.TABLE).insert(row);UI.m.innerHTML=error?`<div class="msg e">فشل الحفظ: ${error.message}</div>`:'<div class="msg o">تم الحفظ ✓ (بدون أي صور).</div>';
  }catch(err){UI.m.innerHTML=`<div class="msg e">تعذّر الحفظ: ${err.message||err}</div>`;}}
-$("clr").addEventListener("click",()=>{OC.nidTyped=0;OC.bcNid="";bcKey="";bcRun=null;bcOrig=null;});
+$("clr").addEventListener("click",()=>{OC.nidTyped=0;OC.bcNid="";OC.bcLine="";bcKey="";bcRun=null;bcOrig=null;});
 if(!window.claude)document.addEventListener("DOMContentLoaded",()=>{});
