@@ -74,6 +74,43 @@ function pickExpiry(){const cur=new Date().getFullYear(),src=[...arguments].map(
  src.forEach(a=>[...new Set(a)].forEach(d=>v[d]=(v[d]||0)+1));let k=Object.keys(v);if(!k.length){[...arguments].forEach(t=>dates(t,true).filter(d=>+d.slice(0,4)>=2000&&+d.slice(0,4)<=2100).forEach(d=>v[d]=(v[d]||0)+1));k=Object.keys(v);}if(!k.length)return"";
  k.sort((a,b)=>v[b]-v[a]||b.localeCompare(a));return k[0];}
 const OC=window.OCR_STATE={prev:{},W:[],gov:""};
+
+/* ===== باركود الوجه الخلفي (PDF417) — انظر barcode.js. كل شيء هنا صامت عند الفشل ===== */
+let bcRun=null,bcKey="",bcOrig=null;
+function bcSay(html){ui();UI.c.insertAdjacentHTML("beforeend",`<div class="msg">${html}</div>`);}
+function runBarcode(){
+ const key=(IMG.cb&&IMG.cb.url)||"";
+ if(!key||typeof BCread!=="function")return Promise.resolve(null);
+ if(bcKey===key&&bcRun)return bcRun;
+ bcKey=key;OC.bcNid="";
+ bcRun=(async()=>{
+  let r=null;
+  try{r=await BCread(bcOrig||IMG.cb.blob);}catch(e){r=null;}
+  if(r&&r.ok&&IMG.cb&&IMG.cb.url===key)applyBarcode(r);
+  return r;
+ })().catch(()=>null);
+ return bcRun;
+}
+/* الباركود هو المرجع: يملأ الرقم القومي وما يُشتق منه، ولا يلمس ما كتبه المستخدم */
+function applyBarcode(r){
+ const nid=(r&&r.nid)||"";
+ if(!nid)return;
+ const cur=($("nid").value||"").trim();
+ if(OC.nidTyped&&cur&&cur!==nid){
+  bcSay(`باركود الوجه الخلفي يقرأ رقمًا مختلفًا عن الذي كتبته، فأبقيت ما كتبته.`);
+  return;
+ }
+ const diff=!!cur&&cur!==nid;
+ $("nid").value=nid;OC.prev.nid=nid;OC.bcNid=nid;
+ const b=typeof nidBirth==="function"?nidBirth(nid):"";
+ if(b&&(!$("birth").value||$("birth").value===OC.prev.birth)){$("birth").value=b;OC.prev.birth=b;}
+ if(typeof GOVN!=="undefined"){OC.gov=GOVN[nid.slice(7,9)]||"";const g=$("ocGov");if(g)g.value=OC.gov;}
+ if(r.name&&!$("nameAr").value){$("nameAr").value=r.name;OC.W.push({id:"bcname",t:"الاسم مأخوذ من باركود البطاقة، راجعه."});}
+ if(r.addr&&!$("addr").value){$("addr").value=r.addr;OC.W.push({id:"bcaddr",t:"العنوان مأخوذ من باركود البطاقة، راجعه."});}
+ if(diff)OC.W.push({id:"bcdiff",t:"باركود الوجه الخلفي يخالف قراءة الصور، فأُخذ رقم الباركود."});
+ bcSay('<b>🔖 الرقم القومي من باركود الوجه الخلفي</b> (PDF417)'+(diff?' — خالف قراءة الصور فأُخذ رقم الباركود':'')+'، وتاريخ الميلاد والمحافظة مأخوذان منه.');
+ rebuild(OC.W.map(x=>x.t));
+}
 const badScripts=new Set();   // مكتبة فشل تحميلها مرة: لا نعيد انتظارها 45 ثانية في كل محاولة
 const loadScript=src=>new Promise((r,j)=>{
  if(badScripts.has(src))return j(new Error("تعذّر تحميل "+src+" — تأكد من الإنترنت أو أن jsdelivr غير محجوب"));
@@ -118,7 +155,7 @@ function ui(){if(UI.box)return;const box=document.createElement("div");box.class
 <label>المحافظة (من الرقم القومي)</label><input id="ocGov"><div class="row"><button id="ocRe">إعادة القراءة</button><button class="p" id="ocSave">تأكيد وحفظ في Supabase</button></div><div id="ocM"></div>
 <div class="msg w">الصور تُعالَج داخل متصفحك فقط ولا تُرفع ولا تُحفظ. لا يُحفظ شيء إلا بعد تأكيدك.</div>`;
  $("nameAr").closest(".card").insertAdjacentElement("afterend",box);UI.box=box;UI.s=$("ocS");UI.c=$("ocC");UI.m=$("ocM");
- $("ocRe").onclick=()=>{OC.err="";UI.c.innerHTML="";["cf","cb"].forEach(i=>IMG[i]&&queueOCR(i));};$("ocSave").onclick=save;}
+ $("ocRe").onclick=()=>{OC.err="";UI.c.innerHTML="";bcKey="";bcRun=null;if(IMG.cb)runBarcode();["cf","cb"].forEach(i=>IMG[i]&&queueOCR(i));};$("ocSave").onclick=save;}
 const setIf=(id,v)=>{const e=$(id);if(v&&(!e.value||e.value===OC.prev[id])){e.value=v;OC.prev[id]=v;}};
 const pct=(l,c)=>`<div class="msg ${c>=LOCAL_OCR.minConf?"o":"w"}">${l}: ${Math.round(c)}% ${c>=LOCAL_OCR.minConf?"✓":"⚠ راجع"}</div>`;
 async function ocrSide(id){if(!IMG[id])return;ui();const side=id==="cf"?"الوجه الأمامي":"الوجه الخلفي";UI.s.textContent=side+": جارٍ تحليل الصورة…";
@@ -135,8 +172,9 @@ async function ocrSide(id){if(!IMG[id])return;ui();const side=id==="cf"?"الو�
    const fs=[p6,p4,pB].map(p=>parseFront(p.lines)),
     wc=f=>((f.name||"").split(/\s+/).filter(Boolean).length*3)+(f.addr?4:0)+((f.nameConf+f.addrConf)/100);
    fs.sort((x,y)=>wc(y)-wc(x));const f=fs[0];
-   if(n.nid){setIf("nid",n.nid);setIf("birth",nidBirth(n.nid));OC.gov=GOVN[n.nid.slice(7,9)]||"";$("ocGov").value=OC.gov;}
-   else W.push("الرقم القومي مطبوع بأرقام هندية (٣ ٠٣ ٠٣ ١٠ ٢٧ ٠١٥ ٣١) والقارئ المحلي لا يقرأ هذا الخط — اكتبه بأرقام إنجليزية في خانة «الرقم القومي» وسيُستخرج منه تاريخ الميلاد والمحافظة تلقائيًا.");
+   if(n.nid&&!OC.bcNid){setIf("nid",n.nid);setIf("birth",nidBirth(n.nid));OC.gov=GOVN[n.nid.slice(7,9)]||"";$("ocGov").value=OC.gov;}
+   else if(n.nid&&OC.bcNid&&n.nid!==OC.bcNid)W.push("باركود الوجه الخلفي يخالف قراءة الصور، فأُخذ رقم الباركود.");
+   else if(!n.nid&&!OC.bcNid)W.push("الرقم القومي مطبوع بأرقام هندية (٣ ٠٣ ٠٣ ١٠ ٢٧ ٠١٥ ٣١) والقارئ المحلي لا يقرأ هذا الخط — اكتبه بأرقام إنجليزية في خانة «الرقم القومي» وسيُستخرج منه تاريخ الميلاد والمحافظة تلقائيًا.");
    const printed=dates(p6.text+"\n"+p4.text+"\n"+pB.text).find(d=>+d.slice(0,4)<=new Date().getFullYear()-10);if(n.nid&&printed&&printed!==nidBirth(n.nid))W.push("تاريخ مطبوع يختلف عن تاريخ الميلاد داخل الرقم القومي.");
    if(f.nameConf>=LOCAL_OCR.minConf&&f.name)setIf("nameAr",f.name);else W.push("الاسم غير واضح: اكتبه يدويًا أو أعد التصوير.");
    if(f.addrConf>=LOCAL_OCR.minConf&&f.addr)setIf("addr",f.addr);else W.push("العنوان غير واضح: اكتبه يدويًا أو أعد التصوير.");
@@ -158,22 +196,24 @@ function queueOCR(id){if(window.claude)return drain||Promise.resolve();pend.add(
  if(!drain)drain=(async()=>{try{while(pend.size){const i=[...pend][0];pend.delete(i);await ocrSide(i);}}finally{drain=null;}})();
  return drain;}
 /* زر «استخراج البيانات» بدون مفتاح API: قراءة محلية كاملة بالوجهين، ثم تمرير الشاشة إلى النتيجة */
-async function runLocal(){ui();OC.W=[];OC.err="";$("warn").innerHTML="";if(!drain)UI.c.innerHTML="";
+async function runLocal(){ui();OC.W=OC.W.filter(x=>String(x.id||"").indexOf("bc")===0);OC.err="";$("warn").innerHTML="";if(!drain)UI.c.innerHTML="";
  const ids=["cf","cb"].filter(i=>IMG[i]);
  if(!ids.length){$("warn").innerHTML='<div class="msg e">ارفع صورة وجه البطاقة وظهرها أولًا.</div>';return;}
  const go=$("go");go.disabled=true;go.textContent="جارٍ القراءة…";
+ const bcp=runBarcode();   // باركود الوجه الخلفي بالتوازي مع القراءة، ويُنتظر قبل عرض النتيجة
  UI.s.textContent="جارٍ القراءة المحلية بدون API… أول مرة قد تأخذ نصف دقيقة لتحميل المكتبات.";
  try{if(drain)await drain;              // قراءة بدأت تلقائيًا بعد رفع الصور: انتظر نتيجتها بدل تكرارها
   else for(const id of ids){await queueOCR(id);if(OC.err)break;}}
  finally{go.textContent="استخراج البيانات";go.disabled=!(IMG.cf&&IMG.cb);}
+ try{await bcp;}catch(e){}
  (OC.err?UI.box:$("nameAr").closest(".card")).scrollIntoView({behavior:"smooth",block:"start"});
  $("warn").innerHTML=OC.err
   ?'<div class="msg e">فشلت القراءة المحلية: '+OC.err+' — الحقول لم تُملأ، أعد المحاولة أو أعد التصوير.</div>'
   :'<div class="msg o">تمت القراءة المحلية بدون مفتاح API. راجع البيانات قبل الحفظ.</div>';}
 window.runLocal=runLocal;
 /* كتابة الرقم القومي يدويًا (أرقام إنجليزية أو هندية): يُستخرج منها تاريخ الميلاد والمحافظة */
-document.addEventListener("input",ev=>{const el=ev.target;if(!el||el.id!=="nid")return;const v=ARD(el.value).replace(/\D/g,"").slice(0,14);if(v!==el.value)el.value=v;if(v.length===14&&nidOK(v)){OC.gov=GOVN[v.slice(7,9)]||"";const g=$("ocGov");if(g)g.value=OC.gov;setIf("birth",nidBirth(v));}});
-const _set=setImg;setImg=async function(id,f){await _set(id,f);if(id==="cf"||id==="cb")queueOCR(id);};
+document.addEventListener("input",ev=>{const el=ev.target;if(!el||el.id!=="nid")return;if(ev.isTrusted)OC.nidTyped=1;const v=ARD(el.value).replace(/\D/g,"").slice(0,14);if(v!==el.value)el.value=v;if(v.length===14&&nidOK(v)){OC.gov=GOVN[v.slice(7,9)]||"";const g=$("ocGov");if(g)g.value=OC.gov;setIf("birth",nidBirth(v));}});
+const _set=setImg;setImg=async function(id,f){if(id==="cb")bcOrig=f||null;await _set(id,f);if(id==="cb")runBarcode();if(id==="cf"||id==="cb")queueOCR(id);};
 let armed=0;
 async function save(){ui();const L=LOCAL_OCR,d=data();
  if(!L.SUPABASE_URL||!L.SUPABASE_ANON_KEY){UI.m.innerHTML='<div class="msg e">اضبط SUPABASE_URL وSUPABASE_ANON_KEY في أعلى ocr.js.</div>';return;}
@@ -184,4 +224,5 @@ async function save(){ui();const L=LOCAL_OCR,d=data();
   const row={name_ar:d.nameAr,name_en:d.nameEn||null,address:d.addr||null,national_id:d.nid,birth_date:dt(d.birth),governorate:$("ocGov").value||null,card_expiry:dt(d.cardExp),has_license:d.moto,plate_no:d.plate||null,license_no:$("licNo").value||null,license_expiry:dt(d.licExp),zone:d.zone||null,hire_type:d.hire};
   const{error}=await sb.from(L.TABLE).insert(row);UI.m.innerHTML=error?`<div class="msg e">فشل الحفظ: ${error.message}</div>`:'<div class="msg o">تم الحفظ ✓ (بدون أي صور).</div>';
  }catch(err){UI.m.innerHTML=`<div class="msg e">تعذّر الحفظ: ${err.message||err}</div>`;}}
+$("clr").addEventListener("click",()=>{OC.nidTyped=0;OC.bcNid="";bcKey="";bcRun=null;bcOrig=null;});
 if(!window.claude)document.addEventListener("DOMContentLoaded",()=>{});
