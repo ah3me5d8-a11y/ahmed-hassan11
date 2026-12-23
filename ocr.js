@@ -70,8 +70,8 @@ function dates(t,loose){const s=dig(t||""),o=[];let m;
  const flat=s.replace(/[^\d]/g,""),r3=/\d{8,14}/g;
  while((m=r3.exec(flat))){const d=digitsDate(m[0]);if(d)o.push(d);}
  return o;}
-function pickExpiry(){const src=[...arguments].map(t=>dates(t,true).filter(d=>+d.slice(0,4)>=2000&&+d.slice(0,4)<=2100)),v={};
- src.forEach(a=>[...new Set(a)].forEach(d=>v[d]=(v[d]||0)+1));const k=Object.keys(v);if(!k.length)return"";
+function pickExpiry(){const cur=new Date().getFullYear(),src=[...arguments].map(t=>dates(t,true).filter(d=>+d.slice(0,4)>=cur-1&&+d.slice(0,4)<=2100)),v={};
+ src.forEach(a=>[...new Set(a)].forEach(d=>v[d]=(v[d]||0)+1));let k=Object.keys(v);if(!k.length){[...arguments].forEach(t=>dates(t,true).filter(d=>+d.slice(0,4)>=2000&&+d.slice(0,4)<=2100).forEach(d=>v[d]=(v[d]||0)+1));k=Object.keys(v);}if(!k.length)return"";
  k.sort((a,b)=>v[b]-v[a]||b.localeCompare(a));return k[0];}
 const OC=window.OCR_STATE={prev:{},W:[],gov:""};
 const badScripts=new Set();   // مكتبة فشل تحميلها مرة: لا نعيد انتظارها 45 ثانية في كل محاولة
@@ -130,8 +130,8 @@ async function ocrSide(id){if(!IMG[id])return;ui();const side=id==="cf"?"الو�
   const rawBox=t=>'<details><summary>النص المقروء كما هو</summary><pre style="white-space:pre-wrap;font-size:12px;direction:rtl;margin:6px 0">'+String(t||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])).slice(0,700)+'</pre></details>';
   if(id==="cf"){
    const p6=await rec(w,e,"6",""),p4=await rec(w,e,"4",""),pB=await rec(w,b,"6","");
-   const nidC=cropBox(e,.55,.99,.32,1,1),nidEn=await rec(w,nidC,"6","0123456789",["eng"]);
-   const n=pickNid(p6.text,p4.text,pB.text,nidEn.text);W.push(...n.W);
+   const nidC=cropBox(e,.50,.99,.28,1,1),nidEn=await rec(w,nidC,"6","",["eng"]),nidDig=await rec(w,nidC,"6","0123456789",["eng"]),engFull=await rec(w,e,"6","",["eng"]);
+   const n=pickNid(p6.text,p4.text,pB.text,nidEn.text,engFull.text,nidDig.text);W.push(...n.W);
    const fs=[p6,p4,pB].map(p=>parseFront(p.lines)),
     wc=f=>((f.name||"").split(/\s+/).filter(Boolean).length*3)+(f.addr?4:0)+((f.nameConf+f.addrConf)/100);
    fs.sort((x,y)=>wc(y)-wc(x));const f=fs[0];
@@ -146,8 +146,8 @@ async function ocrSide(id){if(!IMG[id])return;ui();const side=id==="cf"?"الو�
    if(n.level==="none"&&bc<LOCAL_OCR.minConf)W.push("القراءة ضعيفة: أعد تصوير البطاقة (إضاءة جيدة، بدون انعكاس، كاملة وأفقية).");}
   else{
    const p6=await rec(w,e,"6",""),pB=await rec(w,b,"6",""),p11=await rec(w,e,"11","");
-   const expC=cropBox(e,.10,.55,.25,.85,1),dEn=await rec(w,expC,"6","0123456789",["eng"]);
-   const x=pickExpiry(p6.text,p11.text,pB.text,dEn.text);
+   const expC=cropBox(e,.10,.60,.20,.90,1),dEn=await rec(w,expC,"6","",["eng"]),dDig=await rec(w,expC,"6","0123456789",["eng"]),engFull=await rec(w,e,"6","",["eng"]);
+   const x=pickExpiry(p6.text,p11.text,pB.text,dEn.text,dDig.text,engFull.text);
    if(x){setIf("cardExp",x);say(pct("انتهاء البطاقة",Math.max(p6.conf,p11.conf,pB.conf,dEn.conf))+rawBox(p6.raw));}
    else{W.push("لم يُقرأ تاريخ انتهاء البطاقة من الوجه الخلفي (مطبوع بأرقام هندية) — اكتبه يدويًا.");say(rawBox(p6.raw));}}
   UI.s.textContent=side+": تمت القراءة. راجع البيانات ثم أكّد.";
